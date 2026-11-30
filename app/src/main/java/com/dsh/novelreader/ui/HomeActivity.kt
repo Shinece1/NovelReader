@@ -25,6 +25,8 @@ import com.dsh.novelreader.R
 import com.dsh.novelreader.data.Book
 import com.dsh.novelreader.data.BookStore
 import com.dsh.novelreader.data.BookType
+import com.dsh.novelreader.data.FontMode
+import com.dsh.novelreader.data.PageTurnMode
 import com.dsh.novelreader.data.LibraryStore
 import com.dsh.novelreader.data.ReaderSettings
 import com.dsh.novelreader.data.ReaderTheme
@@ -35,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.UUID
 
 /**
@@ -60,6 +63,23 @@ class HomeActivity : AppCompatActivity() {
         if (uri != null) importPicked(uri)
     }
 
+    private val fontPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        runCatching {
+            val dir = File(filesDir, "fonts").apply { mkdirs() }
+            val out = File(dir, "custom.ttf")
+            contentResolver.openInputStream(uri)?.use { input ->
+                out.outputStream().use { output -> input.copyTo(output) }
+            }
+            settings.customFontPath = out.absolutePath
+            settings.fontMode = FontMode.CUSTOM
+            Toast.makeText(this, "已导入字体", Toast.LENGTH_SHORT).show()
+        }.onFailure {
+            Toast.makeText(this, "字体导入失败", Toast.LENGTH_SHORT).show()
+        }
+        applyTheme()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_home)
@@ -70,6 +90,7 @@ class HomeActivity : AppCompatActivity() {
         recycler = findViewById(R.id.bookList)
         emptyState = findViewById(R.id.emptyState)
         findViewById<TextView>(R.id.versionText).text = "v${BuildConfig.VERSION_NAME}"
+        findViewById<TextView>(R.id.settingsButton).setOnClickListener { showSettings() }
         adapter = BookAdapter(
             items = emptyList(),
             onClick = { book -> openReader(book) },
@@ -80,7 +101,7 @@ class HomeActivity : AppCompatActivity() {
             private val paint = Paint().apply { strokeWidth = 1f; isAntiAlias = true }
 
             override fun onDraw(c: Canvas, parent: RecyclerView, state: RecyclerView.State) {
-                paint.color = withAlpha(settings.theme.secondary, 70)
+                paint.color = withAlpha(activeTheme().secondary, 70)
                 for (index in 0 until parent.childCount) {
                     val child = parent.getChildAt(index)
                     val y = child.bottom.toFloat()
@@ -111,7 +132,7 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private fun applyTheme() {
-        val theme = settings.theme
+        val theme = activeTheme()
         window.statusBarColor = theme.bg
         window.navigationBarColor = theme.bg
         @Suppress("DEPRECATION")
@@ -121,6 +142,7 @@ class HomeActivity : AppCompatActivity() {
         findViewById<View>(R.id.homeRoot).setBackgroundColor(theme.bg)
         findViewById<TextView>(R.id.headerTitle).setTextColor(theme.fg)
         findViewById<TextView>(R.id.versionText).setTextColor(theme.secondary)
+        findViewById<TextView>(R.id.settingsButton).setTextColor(theme.accent)
         findViewById<TextView>(R.id.emptyTitle).setTextColor(theme.secondary)
         findViewById<TextView>(R.id.emptyHint).setTextColor(theme.secondary)
 
@@ -132,6 +154,56 @@ class HomeActivity : AppCompatActivity() {
         adapter.metaColor = theme.secondary
         adapter.notifyDataSetChanged()
         recycler.invalidateItemDecorations()
+    }
+
+    /** Follow the system dark mode when enabled, else the reading theme. */
+    private fun activeTheme(): ReaderTheme {
+        if (settings.followSystemDark) {
+            val night = resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+            if (night) return ReaderTheme.NIGHT
+        }
+        return settings.theme
+    }
+
+    /** One place for paging style, body font and dark-mode behaviour. */
+    private fun showSettings() {
+        val fontLabel = when (settings.fontMode) {
+            FontMode.SERIF -> "内置宋体"
+            FontMode.SYSTEM -> "系统字体"
+            FontMode.CUSTOM -> "自定义字体"
+        }
+        val items = arrayOf(
+            "翻页方式：" + if (settings.pageTurnMode == PageTurnMode.TAP) "点击" else "滑动",
+            "正文字体：$fontLabel",
+            "深色跟随系统：" + if (settings.followSystemDark) "开" else "关",
+            "导入自定义字体（.ttf / .otf）…",
+        )
+        AlertDialog.Builder(this)
+            .setTitle("设置")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> settings.pageTurnMode =
+                        if (settings.pageTurnMode == PageTurnMode.TAP) PageTurnMode.SWIPE else PageTurnMode.TAP
+                    1 -> settings.fontMode = when (settings.fontMode) {
+                        FontMode.SERIF -> FontMode.SYSTEM
+                        FontMode.SYSTEM -> FontMode.CUSTOM
+                        FontMode.CUSTOM -> FontMode.SERIF
+                    }
+                    2 -> settings.followSystemDark = !settings.followSystemDark
+                    3 -> {
+                        fontPicker.launch(
+                            arrayOf("font/ttf", "font/otf", "application/octet-stream", "*/*"),
+                        )
+                        return@setItems
+                    }
+                }
+                applyTheme()
+                showSettings()
+            }
+            .setNegativeButton("关闭", null)
+            .show()
     }
 
     private fun withAlpha(color: Int, alpha: Int): Int =

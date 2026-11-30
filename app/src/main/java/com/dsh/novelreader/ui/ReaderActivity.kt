@@ -3,6 +3,7 @@ package com.dsh.novelreader.ui
 import android.app.AlertDialog
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.SpannableString
@@ -27,6 +28,7 @@ import com.dsh.novelreader.data.BookStore
 import com.dsh.novelreader.data.BookType
 import com.dsh.novelreader.data.LibraryStore
 import com.dsh.novelreader.data.PageImageBlock
+import com.dsh.novelreader.data.FontMode
 import com.dsh.novelreader.data.PageTurnMode
 import com.dsh.novelreader.data.ReaderSettings
 import com.dsh.novelreader.data.ReaderTheme
@@ -166,7 +168,7 @@ class ReaderActivity : AppCompatActivity() {
     }
 
     private fun applyTheme() {
-        val theme = settings.theme
+        val theme = activeTheme()
         readerView.applyStyle(
             textSizeSp = settings.fontSizeSp.toFloat(),
             lineSpacingMultiplier = settings.lineSpacing,
@@ -175,6 +177,7 @@ class ReaderActivity : AppCompatActivity() {
             secondary = theme.secondary,
             background = theme.bg,
         )
+        readerView.setTypeface(resolveTypeface())
         root.setBackgroundColor(theme.bg)
         window.statusBarColor = theme.bg
         window.navigationBarColor = theme.bg
@@ -182,6 +185,26 @@ class ReaderActivity : AppCompatActivity() {
         window.decorView.systemUiVisibility =
             if (theme != ReaderTheme.NIGHT) View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR else 0
         imageStatus.setTextColor(theme.secondary)
+    }
+
+    /** Follows the system dark mode when the user enabled it, else the chosen theme. */
+    private fun activeTheme(): ReaderTheme {
+        if (settings.followSystemDark) {
+            val night = resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+            if (night) return ReaderTheme.NIGHT
+        }
+        return settings.theme
+    }
+
+    private fun resolveTypeface(): Typeface = when (settings.fontMode) {
+        FontMode.SERIF -> Typeface.SERIF
+        FontMode.SYSTEM -> Typeface.DEFAULT
+        FontMode.CUSTOM -> settings.customFontPath
+            .takeIf { it.isNotEmpty() }
+            ?.let { path -> runCatching { Typeface.createFromFile(path) }.getOrNull() }
+            ?: Typeface.SERIF
     }
 
     // ----------------------------------------------------------- pagination

@@ -24,6 +24,17 @@ enum class PageTurnMode(val key: String) {
     }
 }
 
+/** Body font: the built-in serif, the system font, or a user supplied file. */
+enum class FontMode(val key: String) {
+    SERIF("serif"),
+    SYSTEM("system"),
+    CUSTOM("custom");
+
+    companion object {
+        fun fromKey(key: String?): FontMode = values().firstOrNull { it.key == key } ?: SERIF
+    }
+}
+
 /**
  * Reader typography and theme settings, persisted with SharedPreferences
  * (explicitly allowed by the spec, and enough for a handful of scalars).
@@ -77,6 +88,26 @@ class ReaderSettings(context: Context) {
             prefs.edit().putString(KEY_TURN_MODE, value.key).apply()
         }
 
+    var fontMode: FontMode
+        get() = FontMode.fromKey(prefs.getString(KEY_FONT_MODE, FontMode.SERIF.key))
+        set(value) {
+            prefs.edit().putString(KEY_FONT_MODE, value.key).apply()
+        }
+
+    /** Absolute path of an imported .ttf/.otf, used when [fontMode] is CUSTOM. */
+    var customFontPath: String
+        get() = prefs.getString(KEY_CUSTOM_FONT, "").orEmpty()
+        set(value) {
+            prefs.edit().putString(KEY_CUSTOM_FONT, value).apply()
+        }
+
+    /** true = follow the system dark theme, independent of the reading theme. */
+    var followSystemDark: Boolean
+        get() = prefs.getBoolean(KEY_FOLLOW_DARK, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_FOLLOW_DARK, value).apply()
+        }
+
     companion object {
         const val MIN_FONT = 14
         const val MAX_FONT = 32
@@ -93,5 +124,8 @@ class ReaderSettings(context: Context) {
         private const val KEY_IMAGE_PAGES = "show_image_pages"
         private const val KEY_FIDELITY = "fidelity"
         private const val KEY_TURN_MODE = "page_turn_mode"
+        private const val KEY_FONT_MODE = "font_mode"
+        private const val KEY_CUSTOM_FONT = "custom_font_path"
+        private const val KEY_FOLLOW_DARK = "follow_system_dark"
     }
 }

@@ -94,7 +94,7 @@ class ZoomImageView @JvmOverloads constructor(
                 if (max(kotlin.math.abs(dx), kotlin.math.abs(dy)) < 48f * resources.displayMetrics.density) {
                     return false
                 }
-                val forward = if (kotlin.math.abs(dx) >= kotlin.math.abs(dy)) dx > 0 else dy < 0
+                val forward = if (kotlin.math.abs(dx) >= kotlin.math.abs(dy)) dx < 0 else dy < 0
                 onSwipe?.invoke(forward)
                 return true
             }

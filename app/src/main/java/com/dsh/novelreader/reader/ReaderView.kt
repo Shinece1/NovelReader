@@ -34,11 +34,12 @@ class ReaderView @JvmOverloads constructor(
     var onSwipe: ((forward: Boolean) -> Unit)? = null
 
     private val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        // Typeface.DEFAULT follows the system font (including fonts chosen in
-        // system settings); a hard-coded SERIF family ignored that choice.
+        // Typeface.DEFAULT follows the system font; the reader replaces it with
+        // the user's choice (serif / system / imported file) in applyStyle.
         typeface = Typeface.DEFAULT
         isSubpixelText = true
     }
+    private var bodyTypeface: Typeface = Typeface.DEFAULT
     private val chromePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = dp(12f)
     }
@@ -82,8 +83,9 @@ class ReaderView @JvmOverloads constructor(
                 val dx = e2.x - e1.x
                 val dy = e2.y - e1.y
                 if (max(abs(dx), abs(dy)) < dp(48f)) return false
-                // Right / up = next page, left / down = previous page.
-                val forward = if (abs(dx) >= abs(dy)) dx > 0 else dy < 0
+                // Standard reading gesture: swipe left / up = next page,
+                // swipe right / down = previous page.
+                val forward = if (abs(dx) >= abs(dy)) dx < 0 else dy < 0
                 onSwipe?.invoke(forward)
                 return true
             }
@@ -107,6 +109,14 @@ class ReaderView @JvmOverloads constructor(
 
     fun textPaint(): TextPaint = bodyPaint
 
+    /** Body typeface: built-in serif, system font, or an imported file. */
+    fun setTypeface(typeface: Typeface) {
+        bodyTypeface = typeface
+        bodyPaint.typeface = typeface
+        rebuild()
+        invalidate()
+    }
+
     fun applyStyle(
         textSizeSp: Float,
         lineSpacingMultiplier: Float,
@@ -116,6 +126,7 @@ class ReaderView @JvmOverloads constructor(
         background: Int,
     ) {
         bodyPaint.textSize = textSizeSp * resources.displayMetrics.scaledDensity
+        bodyPaint.typeface = bodyTypeface
         bodyPaint.color = bodyColor
         lineSpacing = lineSpacingMultiplier
         marginPx = dp(marginDp.toFloat()).toInt()
