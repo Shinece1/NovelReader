@@ -6,6 +6,7 @@ import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
@@ -71,11 +72,18 @@ class HomeActivity : AppCompatActivity() {
             contentResolver.openInputStream(uri)?.use { input ->
                 out.outputStream().use { output -> input.copyTo(output) }
             }
+            // Reject a non-font file (a PDF picked by mistake) instead of only
+            // discovering it later when the typeface fails to load.
+            val typeface = runCatching { Typeface.createFromFile(out) }.getOrNull()
+            if (typeface == null) {
+                out.delete()
+                error("not a font")
+            }
             settings.customFontPath = out.absolutePath
             settings.fontMode = FontMode.CUSTOM
             Toast.makeText(this, "已导入字体", Toast.LENGTH_SHORT).show()
         }.onFailure {
-            Toast.makeText(this, "字体导入失败", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "不是有效的字体文件，请选择 .ttf / .otf", Toast.LENGTH_SHORT).show()
         }
         applyTheme()
     }
@@ -193,9 +201,9 @@ class HomeActivity : AppCompatActivity() {
                     }
                     2 -> settings.followSystemDark = !settings.followSystemDark
                     3 -> {
-                        fontPicker.launch(
-                            arrayOf("font/ttf", "font/otf", "application/octet-stream", "*/*"),
-                        )
+                        // A broad type filter: DocumentsUI hides .ttf when a
+                        // specific MIME list is supplied on many devices.
+                        fontPicker.launch(arrayOf("*/*"))
                         return@setItems
                     }
                 }
